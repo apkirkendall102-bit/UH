@@ -6,6 +6,7 @@
 <title>House Dashboard</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
   body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
   .wrap { max-width: 900px; margin: 0 auto; padding: 20px; }
   h1 { font-size: 1.4rem; margin-bottom: 16px; }
@@ -15,13 +16,13 @@
   .card { background: #1e293b; border-radius: 14px; padding: 18px; }
   .big { font-size: 2.4rem; font-weight: 700; }
   .small { color: #94a3b8; font-size: .9rem; margin-top: 4px; }
-  a.tile, .tile { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 90px; background: #334155; color: #fff; text-decoration: none; border-radius: 14px; font-weight: 600; padding: 12px; cursor: pointer; border: none; font-size: 1rem; }
+  a.tile, .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 90px; background: #334155; color: #fff; text-decoration: none; border-radius: 14px; font-weight: 600; padding: 12px; cursor: pointer; border: none; font-size: 1rem; }
   a.tile:hover, .tile:hover { background: #475569; }
   .tile.empty { background: transparent; border: 2px dashed #475569; color: #64748b; cursor: default; }
-  .person { min-height: 110px; font-size: 1.15rem; }
-  .hidden { display: none; }
+  .person { min-height: 150px; font-size: 1.15rem; gap: 8px; }
+  .person svg { width: 80px; height: 80px; }
   .back { background: none; border: none; color: #38bdf8; font-size: 1rem; margin-bottom: 12px; cursor: pointer; }
-  #lock { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 12px; }
+  #lock { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 12px; padding: 20px; }
   #lock input { padding: 12px; border-radius: 10px; border: none; font-size: 1.1rem; text-align: center; }
   #lock button { padding: 12px 24px; border-radius: 10px; border: none; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 1rem; }
   #err { color: #f87171; min-height: 1.2em; }
@@ -29,45 +30,16 @@
 </head>
 <body>
 
+<!-- PAGE 1: PASSWORD SCREEN -->
 <div id="lock">
   <h1>House Dashboard</h1>
   <input id="pw" type="password" placeholder="Password" inputmode="numeric">
-  <button onclick="unlock()">Enter</button>
+  <button id="enter">Enter</button>
   <div id="err"></div>
 </div>
 
-<div id="app" class="wrap hidden">
-
-  <!-- MAIN PAGE -->
-  <div id="main">
-    <h1>House Dashboard</h1>
-
-    <div class="grid">
-      <div class="card"><div class="big" id="time">--:--</div><div class="small" id="date"></div></div>
-      <div class="card"><div class="big" id="temp">--</div><div class="small" id="wx">Loading weather...</div></div>
-    </div>
-
-    <div class="card" style="margin-top:12px">
-      <div class="small">Top headline</div>
-      <div id="news" style="margin-top:6px;font-weight:600">Loading news...</div>
-    </div>
-
-    <h2>Roommates</h2>
-    <div class="grid" id="people"></div>
-
-    <h2>Shared links</h2>
-    <div class="grid four" id="shared"></div>
-  </div>
-
-  <!-- PERSON PAGE -->
-  <div id="person" class="hidden">
-    <button class="back" onclick="showMain()">&larr; Back</button>
-    <h1 id="pname"></h1>
-    <h2>My links</h2>
-    <div class="grid four" id="plinks"></div>
-  </div>
-
-</div>
+<!-- PAGE 2: DASHBOARD (empty until the password is right) -->
+<div id="app" class="wrap" hidden></div>
 
 <script>
 // ====== EDIT THESE ======
@@ -76,62 +48,76 @@ const PASSWORD = "2026";
 // Weather location. Change to your own latitude and longitude.
 const LAT = 40.71, LON = -74.01;
 
-// Shared links on the main page. Add more by copying a line.
+// Shared links on the main page. null = empty slot.
 const SHARED = [
   { name: "Tapo", url: "https://www.tapo.com" },
-  null, null, null, null   // null = empty slot
+  null, null, null, null
 ];
 
-// Roommates in order. Add links inside each person's list.
+// Roommates in order. Add links by replacing a null with { name: "Spotify", url: "https://spotify.com" }
 const PEOPLE = [
-  { name: "Miss Sally", links: [null, null, null, null] },
-  { name: "Mike",       links: [null, null, null, null] },
-  { name: "Kirk",       links: [null, null, null, null] },
-  { name: "Noah",       links: [null, null, null, null] }
+  { name: "Miss Sally", art: "unicorn",     links: [null, null, null, null] },
+  { name: "Mike",       art: "charmeleon",  links: [null, null, null, null] },
+  { name: "Kirk",       art: "superman",    links: [null, null, null, null] },
+  { name: "Noah",       art: "ghost",       links: [null, null, null, null] }
 ];
 // ========================
 
-function unlock() {
-  if (document.getElementById("pw").value === PASSWORD) {
-    localStorage.setItem("unlocked", "yes");
-    start();
-  } else {
-    document.getElementById("err").textContent = "Wrong password";
-  }
-}
-document.getElementById("pw").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+// Little cartoon drawings, made right in the file.
+const ART = {
+  unicorn: '<svg viewBox="0 0 100 100"><polygon points="50,6 44,32 56,32" fill="#fde047"/><ellipse cx="50" cy="60" rx="28" ry="26" fill="#f5f3ff"/><path d="M24 40 Q14 60 26 78 Q22 56 32 44Z" fill="#f472b6"/><path d="M26 44 Q10 54 22 74 Q20 58 30 48Z" fill="#a78bfa"/><polygon points="30,36 34,20 44,34" fill="#f5f3ff"/><circle cx="42" cy="58" r="4" fill="#1e293b"/><circle cx="60" cy="58" r="4" fill="#1e293b"/><path d="M44 72 Q51 78 58 72" stroke="#1e293b" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+  charmeleon: '<svg viewBox="0 0 100 100"><path d="M78 70 Q96 66 92 44 Q90 58 80 58Z" fill="#f97316"/><path d="M88 36 Q96 24 90 18 Q92 30 84 36Z" fill="#fde047"/><ellipse cx="46" cy="66" rx="24" ry="22" fill="#ef4444"/><ellipse cx="46" cy="72" rx="14" ry="14" fill="#fcd9a8"/><circle cx="44" cy="32" r="22" fill="#ef4444"/><polygon points="34,14 30,2 44,10" fill="#b91c1c"/><circle cx="36" cy="32" r="5" fill="#fff"/><circle cx="52" cy="32" r="5" fill="#fff"/><circle cx="37" cy="33" r="2.5" fill="#1e293b"/><circle cx="53" cy="33" r="2.5" fill="#1e293b"/><path d="M38 44 Q45 50 52 44" stroke="#7f1d1d" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+  superman: '<svg viewBox="0 0 100 100"><path d="M20 92 L30 50 L70 50 L80 92Z" fill="#dc2626"/><rect x="32" y="48" width="36" height="40" rx="6" fill="#2563eb"/><polygon points="50,56 62,60 50,78 38,60" fill="#facc15"/><text x="50" y="71" font-size="14" font-weight="900" text-anchor="middle" fill="#dc2626">S</text><circle cx="50" cy="30" r="16" fill="#fcd9a8"/><path d="M34 28 Q36 10 52 12 Q66 12 66 28 Q58 18 46 20 Q38 22 34 28Z" fill="#1e293b"/><path d="M49 12 Q54 20 48 24" stroke="#1e293b" stroke-width="3" fill="none"/><circle cx="44" cy="32" r="2" fill="#1e293b"/><circle cx="57" cy="32" r="2" fill="#1e293b"/><path d="M45 38 Q50 42 56 38" stroke="#1e293b" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  ghost: '<svg viewBox="0 0 100 100"><path d="M20 90 L20 46 Q20 12 50 12 Q80 12 80 46 L80 90 L68 80 L56 90 L44 80 L32 90Z" fill="#f1f5f9"/><circle cx="40" cy="46" r="6" fill="#1e293b"/><circle cx="60" cy="46" r="6" fill="#1e293b"/><ellipse cx="50" cy="64" rx="7" ry="9" fill="#1e293b"/></svg>'
+};
 
 function tileHTML(item) {
   if (!item) return '<div class="tile empty">Empty</div>';
   return '<a class="tile" href="' + item.url + '" target="_blank" rel="noopener">' + item.name + '</a>';
 }
 
-function start() {
-  document.getElementById("lock").classList.add("hidden");
-  document.getElementById("app").classList.remove("hidden");
+// Builds the dashboard only after the password is correct.
+function buildDashboard() {
+  const app = document.getElementById("app");
+  app.innerHTML =
+    '<div id="main">' +
+      '<h1>House Dashboard</h1>' +
+      '<div class="grid">' +
+        '<div class="card"><div class="big" id="time">--:--</div><div class="small" id="date"></div></div>' +
+        '<div class="card"><div class="big" id="temp">--</div><div class="small" id="wx">Loading weather...</div></div>' +
+      '</div>' +
+      '<div class="card" style="margin-top:12px"><div class="small">Top headline</div><div id="news" style="margin-top:6px;font-weight:600">Loading news...</div></div>' +
+      '<h2>Roommates</h2><div class="grid" id="people"></div>' +
+      '<h2>Shared links</h2><div class="grid four" id="shared"></div>' +
+    '</div>' +
+    '<div id="person" hidden>' +
+      '<button class="back" id="backbtn">&larr; Back</button>' +
+      '<h1 id="pname"></h1><h2>My links</h2><div class="grid four" id="plinks"></div>' +
+    '</div>';
+
   document.getElementById("shared").innerHTML = SHARED.map(tileHTML).join("");
   const p = document.getElementById("people");
-  p.innerHTML = "";
-  PEOPLE.forEach((person, i) => {
+  PEOPLE.forEach(function (person, i) {
     const b = document.createElement("button");
     b.className = "tile person";
-    b.textContent = person.name;
-    b.onclick = () => showPerson(i);
+    b.innerHTML = ART[person.art] + '<span>' + person.name + '</span>';
+    b.onclick = function () { showPerson(i); };
     p.appendChild(b);
   });
+  document.getElementById("backbtn").onclick = showMain;
   tick(); setInterval(tick, 1000);
   loadWeather(); loadNews();
 }
 
 function showPerson(i) {
-  document.getElementById("main").classList.add("hidden");
-  document.getElementById("person").classList.remove("hidden");
+  document.getElementById("main").hidden = true;
+  document.getElementById("person").hidden = false;
   document.getElementById("pname").textContent = PEOPLE[i].name;
   document.getElementById("plinks").innerHTML = PEOPLE[i].links.map(tileHTML).join("");
 }
 function showMain() {
-  document.getElementById("person").classList.add("hidden");
-  document.getElementById("main").classList.remove("hidden");
+  document.getElementById("person").hidden = true;
+  document.getElementById("main").hidden = false;
 }
 
 function tick() {
@@ -160,7 +146,23 @@ async function loadNews() {
   } catch (e) { document.getElementById("news").textContent = "News unavailable"; }
 }
 
-if (localStorage.getItem("unlocked") === "yes") start();
+function unlock() {
+  if (document.getElementById("pw").value === PASSWORD) {
+    localStorage.setItem("unlocked", "yes");
+    openDashboard();
+  } else {
+    document.getElementById("err").textContent = "Wrong password";
+  }
+}
+function openDashboard() {
+  document.getElementById("lock").hidden = true;
+  document.getElementById("app").hidden = false;
+  buildDashboard();
+}
+
+document.getElementById("enter").addEventListener("click", unlock);
+document.getElementById("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") unlock(); });
+if (localStorage.getItem("unlocked") === "yes") openDashboard();
 </script>
 </body>
 </html>
