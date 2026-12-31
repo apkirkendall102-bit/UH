@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 1.4rem; margin-bottom: 16px; }
+  h2 { font-size: 1rem; color: #94a3b8; margin: 24px 0 10px; text-transform: uppercase; letter-spacing: .05em; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (min-width: 640px) { .grid.four { grid-template-columns: repeat(4, 1fr); } }
+  .card { background: #1e293b; border-radius: 14px; padding: 18px; }
+  .big { font-size: 2.4rem; font-weight: 700; }
+  .small { color: #94a3b8; font-size: .9rem; margin-top: 4px; }
+  a.tile, .tile { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 90px; background: #334155; color: #fff; text-decoration: none; border-radius: 14px; font-weight: 600; padding: 12px; cursor: pointer; border: none; font-size: 1rem; }
+  a.tile:hover, .tile:hover { background: #475569; }
+  .tile.empty { background: transparent; border: 2px dashed #475569; color: #64748b; cursor: default; }
+  .person { min-height: 110px; font-size: 1.15rem; }
+  .hidden { display: none; }
+  .back { background: none; border: none; color: #38bdf8; font-size: 1rem; margin-bottom: 12px; cursor: pointer; }
+  #lock { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 12px; }
+  #lock input { padding: 12px; border-radius: 10px; border: none; font-size: 1.1rem; text-align: center; }
+  #lock button { padding: 12px 24px; border-radius: 10px; border: none; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 1rem; }
+  #err { color: #f87171; min-height: 1.2em; }
+</style>
+</head>
+<body>
+
+<div id="lock">
+  <h1>House Dashboard</h1>
+  <input id="pw" type="password" placeholder="Password" inputmode="numeric">
+  <button onclick="unlock()">Enter</button>
+  <div id="err"></div>
+</div>
+
+<div id="app" class="wrap hidden">
+
+  <!-- MAIN PAGE -->
+  <div id="main">
+    <h1>House Dashboard</h1>
+
+    <div class="grid">
+      <div class="card"><div class="big" id="time">--:--</div><div class="small" id="date"></div></div>
+      <div class="card"><div class="big" id="temp">--</div><div class="small" id="wx">Loading weather...</div></div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <div class="small">Top headline</div>
+      <div id="news" style="margin-top:6px;font-weight:600">Loading news...</div>
+    </div>
+
+    <h2>Roommates</h2>
+    <div class="grid" id="people"></div>
+
+    <h2>Shared links</h2>
+    <div class="grid four" id="shared"></div>
+  </div>
+
+  <!-- PERSON PAGE -->
+  <div id="person" class="hidden">
+    <button class="back" onclick="showMain()">&larr; Back</button>
+    <h1 id="pname"></h1>
+    <h2>My links</h2>
+    <div class="grid four" id="plinks"></div>
+  </div>
+
+</div>
+
+<script>
+// ====== EDIT THESE ======
+const PASSWORD = "2026";
+
+// Weather location. Change to your own latitude and longitude.
+const LAT = 40.71, LON = -74.01;
+
+// Shared links on the main page. Add more by copying a line.
+const SHARED = [
+  { name: "Tapo", url: "https://www.tapo.com" },
+  null, null, null, null   // null = empty slot
+];
+
+// Roommates in order. Add links inside each person's list.
+const PEOPLE = [
+  { name: "Miss Sally", links: [null, null, null, null] },
+  { name: "Mike",       links: [null, null, null, null] },
+  { name: "Kirk",       links: [null, null, null, null] },
+  { name: "Noah",       links: [null, null, null, null] }
+];
+// ========================
+
+function unlock() {
+  if (document.getElementById("pw").value === PASSWORD) {
+    localStorage.setItem("unlocked", "yes");
+    start();
+  } else {
+    document.getElementById("err").textContent = "Wrong password";
+  }
+}
+document.getElementById("pw").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+
+function tileHTML(item) {
+  if (!item) return '<div class="tile empty">Empty</div>';
+  return '<a class="tile" href="' + item.url + '" target="_blank" rel="noopener">' + item.name + '</a>';
+}
+
+function start() {
+  document.getElementById("lock").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  document.getElementById("shared").innerHTML = SHARED.map(tileHTML).join("");
+  const p = document.getElementById("people");
+  p.innerHTML = "";
+  PEOPLE.forEach((person, i) => {
+    const b = document.createElement("button");
+    b.className = "tile person";
+    b.textContent = person.name;
+    b.onclick = () => showPerson(i);
+    p.appendChild(b);
+  });
+  tick(); setInterval(tick, 1000);
+  loadWeather(); loadNews();
+}
+
+function showPerson(i) {
+  document.getElementById("main").classList.add("hidden");
+  document.getElementById("person").classList.remove("hidden");
+  document.getElementById("pname").textContent = PEOPLE[i].name;
+  document.getElementById("plinks").innerHTML = PEOPLE[i].links.map(tileHTML).join("");
+}
+function showMain() {
+  document.getElementById("person").classList.add("hidden");
+  document.getElementById("main").classList.remove("hidden");
+}
+
+function tick() {
+  const d = new Date();
+  document.getElementById("time").textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  document.getElementById("date").textContent = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+}
+
+async function loadWeather() {
+  try {
+    const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON + "&current=temperature_2m,weather_code&temperature_unit=fahrenheit");
+    const j = await r.json();
+    document.getElementById("temp").textContent = Math.round(j.current.temperature_2m) + "\u00b0F";
+    const codes = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog", 51: "Drizzle", 61: "Rain", 63: "Rain", 65: "Heavy rain", 71: "Snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 95: "Thunderstorm" };
+    document.getElementById("wx").textContent = codes[j.current.weather_code] || "Right now";
+  } catch (e) { document.getElementById("wx").textContent = "Weather unavailable"; }
+}
+
+async function loadNews() {
+  try {
+    const feed = encodeURIComponent("https://feeds.npr.org/1001/rss.xml");
+    const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + feed);
+    const j = await r.json();
+    const item = j.items[0];
+    document.getElementById("news").innerHTML = '<a style="color:#e2e8f0" href="' + item.link + '" target="_blank" rel="noopener">' + item.title + '</a>';
+  } catch (e) { document.getElementById("news").textContent = "News unavailable"; }
+}
+
+if (localStorage.getItem("unlocked") === "yes") start();
+</script>
+</body>
+</html>
