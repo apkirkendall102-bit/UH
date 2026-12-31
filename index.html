@@ -22,6 +22,13 @@
   .person { min-height: 150px; font-size: 1.15rem; gap: 8px; }
   .person svg { width: 80px; height: 80px; }
   .back { background: none; border: none; color: #38bdf8; font-size: 1rem; margin-bottom: 12px; cursor: pointer; }
+  .news-item { padding: 10px 0; border-bottom: 1px solid #334155; font-weight: 600; }
+  .news-item:last-child { border-bottom: none; }
+  .news-item a { color: #e2e8f0; text-decoration: none; }
+  .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .pager button { padding: 8px 16px; border-radius: 10px; border: none; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: .95rem; cursor: pointer; }
+  iframe.cal { width: 100%; height: 420px; border: 0; border-radius: 12px; background: #fff; }
+  .note { color: #94a3b8; font-size: .9rem; padding: 12px; border: 2px dashed #475569; border-radius: 12px; }
   #lock { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 12px; padding: 20px; }
   #lock input { padding: 12px; border-radius: 10px; border: none; font-size: 1.1rem; text-align: center; }
   #lock button { padding: 12px 24px; border-radius: 10px; border: none; background: #38bdf8; color: #0f172a; font-weight: 700; font-size: 1rem; }
@@ -64,11 +71,23 @@ const SHARED = [
   null, null, null, null
 ];
 
+// Kirk's agenda: paste your Google Calendar embed link between the quotes.
+// How: Google Calendar on a computer, Settings, your calendar, Integrate calendar, copy the "Embed code" src link.
+// Tip: add &mode=AGENDA to the end of the link to show the agenda view.
+const KIRK_CALENDAR_EMBED = "";
+
 // Roommates in order. Add links by replacing a null with { name: "Spotify", url: "https://spotify.com" }
 const PEOPLE = [
   { name: "Miss Sally", art: "unicorn",     links: [null, null, null, null] },
   { name: "Mike",       art: "charmeleon",  links: [null, null, null, null] },
-  { name: "Kirk",       art: "superman",    links: [null, null, null, null] },
+  { name: "Kirk",       art: "superman",    calendar: true,
+    links: [
+      { name: "Gmail", url: "https://mail.google.com" },
+      { name: "Room automation", url: "https://www.tapo.com" },
+      { name: "AI", url: "https://chatgpt.com" },
+      { name: "Google Calendar", url: "https://calendar.google.com" },
+      null, null, null, null
+    ] },
   { name: "Noah",       art: "ghost",       links: [null, null, null, null] }
 ];
 // ========================
@@ -87,6 +106,10 @@ function tileHTML(item) {
 }
 
 var clockTimer = null;
+var headlines = [];
+var newsPage = 0;
+const PER_PAGE = 2;
+const MAX_PAGES = 3;
 
 // Builds the dashboard only after the password is correct.
 function buildDashboard() {
@@ -98,13 +121,18 @@ function buildDashboard() {
         '<div class="card"><div class="big" id="time">--:--</div><div class="small" id="date"></div></div>' +
         '<div class="card"><div class="big" id="temp">--</div><div class="small" id="wx">Loading weather...</div></div>' +
       '</div>' +
-      '<div class="card" style="margin-top:12px"><div class="small">Top headline</div><div id="news" style="margin-top:6px;font-weight:600">Loading news...</div></div>' +
+      '<div class="card" style="margin-top:12px">' +
+        '<div class="small">Top headlines</div>' +
+        '<div id="news">Loading news...</div>' +
+        '<div class="pager"><span class="small" id="pageinfo"></span><button id="nextnews">More news</button></div>' +
+      '</div>' +
       '<h2>Roommates</h2><div class="grid" id="people"></div>' +
       '<h2>Shared links</h2><div class="grid four" id="shared"></div>' +
     '</div>' +
     '<div id="person" hidden>' +
       '<button class="back" id="backbtn">&larr; Back</button>' +
       '<h1 id="pname"></h1><h2>My links</h2><div class="grid four" id="plinks"></div>' +
+      '<div id="pcal"></div>' +
     '</div>';
 
   document.getElementById("shared").innerHTML = SHARED.map(tileHTML).join("");
@@ -117,6 +145,7 @@ function buildDashboard() {
     p.appendChild(b);
   });
   document.getElementById("backbtn").onclick = showMain;
+  document.getElementById("nextnews").onclick = nextNews;
   tick();
   if (clockTimer) clearInterval(clockTimer);
   clockTimer = setInterval(tick, 1000);
@@ -124,14 +153,47 @@ function buildDashboard() {
 }
 
 function showPerson(i) {
+  const person = PEOPLE[i];
   document.getElementById("main").hidden = true;
   document.getElementById("person").hidden = false;
-  document.getElementById("pname").textContent = PEOPLE[i].name;
-  document.getElementById("plinks").innerHTML = PEOPLE[i].links.map(tileHTML).join("");
+  document.getElementById("pname").textContent = person.name;
+  document.getElementById("plinks").innerHTML = person.links.map(tileHTML).join("");
+  const cal = document.getElementById("pcal");
+  if (person.calendar) {
+    let html = '<h2>Calendar</h2>' + monthHTML();
+    html += '<h2>Today\'s agenda</h2>';
+    if (KIRK_CALENDAR_EMBED) {
+      html += '<iframe class="cal" src="' + KIRK_CALENDAR_EMBED + '"></iframe>';
+    } else {
+      html += '<div class="note">Agenda not set up yet. Paste your Google Calendar embed link into the KIRK_CALENDAR_EMBED line near the top of the file.</div>';
+    }
+    cal.innerHTML = html;
+  } else {
+    cal.innerHTML = "";
+  }
 }
 function showMain() {
   document.getElementById("person").hidden = true;
   document.getElementById("main").hidden = false;
+}
+
+// Simple month calendar with today highlighted
+function monthHTML() {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const first = new Date(y, m, 1).getDay();
+  const days = new Date(y, m + 1, 0).getDate();
+  const title = now.toLocaleDateString([], { month: "long", year: "numeric" });
+  let h = '<div class="card"><div style="font-weight:700;margin-bottom:8px">' + title + '</div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">';
+  ["S", "M", "T", "W", "T", "F", "S"].forEach(function (d) { h += '<div class="small">' + d + '</div>'; });
+  for (let i = 0; i < first; i++) h += '<div></div>';
+  for (let d = 1; d <= days; d++) {
+    const today = d === now.getDate();
+    h += '<div style="padding:6px 0;border-radius:8px;' + (today ? 'background:#38bdf8;color:#0f172a;font-weight:700' : '') + '">' + d + '</div>';
+  }
+  h += '</div></div>';
+  return h;
 }
 
 function tick() {
@@ -152,14 +214,30 @@ async function loadWeather() {
   } catch (e) { document.getElementById("wx").textContent = "Weather unavailable"; }
 }
 
+// ----- News pager: 2 headlines a page, up to 3 pages -----
 async function loadNews() {
   try {
     const feed = encodeURIComponent("https://feeds.npr.org/1001/rss.xml");
     const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + feed);
     const j = await r.json();
-    const item = j.items[0];
-    document.getElementById("news").innerHTML = '<a style="color:#e2e8f0" href="' + item.link + '" target="_blank" rel="noopener">' + item.title + '</a>';
+    headlines = j.items.slice(0, PER_PAGE * MAX_PAGES);
+    newsPage = 0;
+    renderNews();
   } catch (e) { document.getElementById("news").textContent = "News unavailable"; }
+}
+function renderNews() {
+  const pages = Math.max(1, Math.ceil(headlines.length / PER_PAGE));
+  const start = newsPage * PER_PAGE;
+  const items = headlines.slice(start, start + PER_PAGE);
+  document.getElementById("news").innerHTML = items.map(function (it) {
+    return '<div class="news-item"><a href="' + it.link + '" target="_blank" rel="noopener">' + it.title + '</a></div>';
+  }).join("");
+  document.getElementById("pageinfo").textContent = "Page " + (newsPage + 1) + " of " + pages;
+}
+function nextNews() {
+  const pages = Math.max(1, Math.ceil(headlines.length / PER_PAGE));
+  newsPage = (newsPage + 1) % pages;
+  renderNews();
 }
 
 // ----- Login with a 30 minute limit -----
