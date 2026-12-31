@@ -44,13 +44,23 @@
 <script>
 // ====== EDIT THESE ======
 const PASSWORD = "2026";
+const LOGOUT_MINUTES = 30;
 
 // Weather location. Change to your own latitude and longitude.
 const LAT = 40.71, LON = -74.01;
 
+// Tapo opens its app store page: iPhone gets the App Store, Android gets Google Play, anything else gets tapo.com.
+const TAPO_IOS = "https://apps.apple.com/us/app/tp-link-tapo/id1472718009";
+const TAPO_ANDROID = "https://play.google.com/store/apps/details?id=com.tplink.iot";
+const TAPO_WEB = "https://www.tapo.com";
+const ua = navigator.userAgent || "";
+const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(ua);
+const TAPO_URL = isIOS ? TAPO_IOS : (isAndroid ? TAPO_ANDROID : TAPO_WEB);
+
 // Shared links on the main page. null = empty slot.
 const SHARED = [
-  { name: "Tapo", url: "https://www.tapo.com" },
+  { name: "Tapo", url: TAPO_URL },
   null, null, null, null
 ];
 
@@ -75,6 +85,8 @@ function tileHTML(item) {
   if (!item) return '<div class="tile empty">Empty</div>';
   return '<a class="tile" href="' + item.url + '" target="_blank" rel="noopener">' + item.name + '</a>';
 }
+
+var clockTimer = null;
 
 // Builds the dashboard only after the password is correct.
 function buildDashboard() {
@@ -105,7 +117,9 @@ function buildDashboard() {
     p.appendChild(b);
   });
   document.getElementById("backbtn").onclick = showMain;
-  tick(); setInterval(tick, 1000);
+  tick();
+  if (clockTimer) clearInterval(clockTimer);
+  clockTimer = setInterval(tick, 1000);
   loadWeather(); loadNews();
 }
 
@@ -124,6 +138,8 @@ function tick() {
   const d = new Date();
   document.getElementById("time").textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   document.getElementById("date").textContent = d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  // Auto logout check, once a second
+  if (!sessionStillValid()) logout();
 }
 
 async function loadWeather() {
@@ -146,9 +162,23 @@ async function loadNews() {
   } catch (e) { document.getElementById("news").textContent = "News unavailable"; }
 }
 
+// ----- Login with a 30 minute limit -----
+function sessionStillValid() {
+  const t = parseInt(localStorage.getItem("loginTime") || "0", 10);
+  return t > 0 && (Date.now() - t) < LOGOUT_MINUTES * 60 * 1000;
+}
+function logout() {
+  localStorage.removeItem("loginTime");
+  if (clockTimer) clearInterval(clockTimer);
+  document.getElementById("app").hidden = true;
+  document.getElementById("app").innerHTML = "";
+  document.getElementById("lock").hidden = false;
+  document.getElementById("pw").value = "";
+  document.getElementById("err").textContent = "Logged out. Enter the password again.";
+}
 function unlock() {
   if (document.getElementById("pw").value === PASSWORD) {
-    localStorage.setItem("unlocked", "yes");
+    localStorage.setItem("loginTime", String(Date.now()));
     openDashboard();
   } else {
     document.getElementById("err").textContent = "Wrong password";
@@ -157,12 +187,13 @@ function unlock() {
 function openDashboard() {
   document.getElementById("lock").hidden = true;
   document.getElementById("app").hidden = false;
+  document.getElementById("err").textContent = "";
   buildDashboard();
 }
 
 document.getElementById("enter").addEventListener("click", unlock);
 document.getElementById("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") unlock(); });
-if (localStorage.getItem("unlocked") === "yes") openDashboard();
+if (sessionStillValid()) openDashboard();
 </script>
 </body>
 </html>
